@@ -28,6 +28,9 @@ The WHO Child Growth Standards are future work.
 (Python 3.10+, no dependencies, runs offline). Details under
 [Install](#install).
 
+
+![growthz terminal demo](docs/demo.gif)
+
 ## Demo
 
 ```console
