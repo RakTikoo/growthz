@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to compute CDC growth z-scores from a CSV — growthz by RakTikoo</title>
+<meta name="description" content="How to batch-compute CDC growth z-scores and percentiles from a CSV with growthz by RakTikoo: the input columns, a worked conversion with real output, and the age, interpolation and plausibility-flag rules stated plainly.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+</head>
+<body>
+
+<h1>How to compute CDC growth z-scores from a CSV</h1>
+
+<p><strong>Research and educational tool only. Not a medical
+device.</strong> growthz does arithmetic against published CDC
+tables; it does not diagnose, interpret, or recommend anything.</p>
+
+<p>Survey and research datasets record child measurements as rows in
+a spreadsheet. Turning each row into a CDC growth z-score by hand —
+or in a desktop reference program, one child at a time — does not
+scale to a dataset. This page is the batch procedure, with
+<a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a>
+as the worked example: one command reads a CSV and writes it back
+with a z-score and percentile appended per measure. It runs offline;
+the CDC LMS tables are bundled verbatim.</p>
+
+<h2>1. Install growthz</h2>
+
+<pre><code>pip install git+https://github.com/RakTikoo/growthz</code></pre>
+
+<p>(Python 3.10+, zero dependencies. Other routes — a release wheel,
+pipx, uv, Homebrew, Scoop — are in the
+<a href="https://github.com/RakTikoo/growthz">repository</a>.)</p>
+
+<h2>2. Prepare the CSV</h2>
+
+<p>Two columns are required; everything else is optional and carried
+through untouched:</p>
+
+<ul>
+  <li><code>sex</code> — <strong>required</strong>: <code>M</code>/<code>F</code>, <code>male</code>/<code>female</code>, or the CDC codes <code>1</code>/<code>2</code>.</li>
+  <li><code>age_months</code> — <strong>required</strong>: age in months; decimals are fine.</li>
+  <li><code>weight_kg</code>, <code>length_cm</code> (recumbent length), <code>height_cm</code> (standing stature), <code>head_circ_cm</code>, <code>bmi</code> — optional measurements. Each measure with enough inputs gets a z-score and a percentile.</li>
+</ul>
+
+<p>Keep recumbent length and standing height in their separate
+columns: they are different measurements with different CDC tables,
+and mixing them is a classic source of wrong z-scores. If
+<code>bmi</code> is absent but weight and standing height are both
+present, BMI is computed as kg/m² — never from recumbent length.</p>
+
+<h2>3. Run the conversion</h2>
+
+<p>The repository ships a 5-row example. A real run (growthz 0.1.0,
+2026-12-17) prints:</p>
+
+<pre><code>$ growthz convert examples/measurements.csv --out examples/measurements_growthz.csv
+processed 5 rows from examples/measurements.csv
+  computed z-scores for 5 rows; 0 rows carry a data-quality flag (see README)
+  reference : CDC 2000 growth charts (LMS), CDC only in v1
+  output    : examples/measurements_growthz.csv</code></pre>
+
+<p>Input:</p>
+
+<pre><code>id,sex,age_months,weight_kg,length_cm,height_cm,head_circ_cm
+ex1,M,9.5,9.7,72.0,,45.0
+ex2,F,12.5,11.0,79.0,,44.5
+ex3,F,60.5,20.0,,112.0,
+ex4,M,120.5,32.0,,138.0,
+ex5,M,9.0,9.7,71.0,,44.0</code></pre>
+
+<p>The output keeps every input column and appends one z-score and
+percentile per measure. A few of the appended columns:</p>
+
+<pre><code>id,...,weight_for_age_z,weight_for_age_percentile,length_for_age_z,length_for_age_percentile,bmi_for_age_z,bmi_for_age_percentile,weight_for_length_z,weight_for_length_percentile
+ex1,...,0.207,58.2,-0.125,45.0,,,1.018,84.6
+ex2,...,1.198,88.5,1.597,94.5,,,0.726,76.6
+ex3,...,0.690,75.5,,,,0.556,71.1,,
+ex5,...,0.393,65.3,-0.237,40.6,,,1.316,90.6</code></pre>
+
+<p>Empty cells mean that measure was not computable for that row —
+out of the table's grid range, or an input missing. When an input was
+present but out of range, the row's <code>notes</code> column says
+why. The first row is the CDC's own published worked example — a
+9-month-old male at 9.7 kg — and the tool reproduces the CDC's
+published answer exactly (Z 0.207, 58.2 percentile); the
+<a href="numbers.html">measured results</a> page has the
+verification detail.</p>
+
+<h2>4. Know the rules the numbers follow</h2>
+
+<ul>
+  <li><strong>Age rows are half-month points.</strong> The CDC tables list age at the half-month point for the whole month: the row at Agemos 9.5 covers children aged 9.0–9.99 months, which is why the CDC's worked example for a "9-month-old" uses the 9.5 row.</li>
+  <li><strong>Between grid points, L, M and S are linearly interpolated</strong> between the two surrounding table rows, as the CDC's own note suggests. At an exact grid point the published values are used verbatim. Between points the result is an interpolation, not a published CDC number, and a system that instead uses the whole-month row will differ slightly there.</li>
+  <li><strong>No extrapolation, ever.</strong> Outside a table's grid range the measure is left blank and the row's <code>notes</code> say so.</li>
+  <li><strong>Implausible values are flagged, not judged.</strong> A z-score outside the WHO plausibility ranges used in survey data cleaning (for example weight-for-age −6…+5) is named in the row's <code>data_quality_flags</code> column. It is a prompt to check the measurement or its data entry — growthz attaches no interpretation, category, or recommendation to any z-score, flagged or not.</li>
+  <li><strong>Bad rows do not abort the batch.</strong> An unrecognised sex or a non-numeric measurement is described in that row's <code>notes</code>; only a structurally broken file (missing required columns, empty file) fails the run, with a one-line error.</li>
+</ul>
+
+<h2>Honest limits</h2>
+
+<p>growthz is CDC only in v1 — the WHO standards are a different
+reference and are not mixed in. Age is taken as given: no age
+computation from dates, no gestational-age correction. The full
+limits list is on the <a href="index.html">index page</a> and in the
+<a href="https://github.com/RakTikoo/growthz">repository</a>.</p>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged.</p>
+</footer>
+
+</body>
+</html>

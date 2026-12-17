@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measured results — growthz by RakTikoo</title>
+<meta name="description" content="growthz's own numbers, verified from the repository on 2026-12-17: 36 tests passing, the CDC's published worked example reproduced exactly, nine further hand-computed oracle cases, and every bundled LMS table cross-checked against the CDC's own percentile columns.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+</head>
+<body>
+
+<h1>Measured results</h1>
+
+<p><strong>Research and educational tool only. Not a medical
+device.</strong></p>
+
+<p>These are growthz's own numbers, taken from the
+<a href="https://github.com/RakTikoo/growthz">repository</a> and
+re-verified by running its test suite on 2026-12-17 (growthz
+0.1.0). The strongest check available for a calculator like this is
+an oracle published by the reference's own author — and the CDC
+publishes one.</p>
+
+<h2>The CDC worked example, reproduced exactly</h2>
+
+<p>The CDC's data-files page works an example in public: for a
+9-month-old male weighing 9.7 kg, the WTAGEINF table row at Agemos
+9.5 gives L = −0.1600954, M = 9.476500305, S = 0.11218624, and the
+published answer is Z = 0.207, the 58th percentile. The shipped
+self-check, re-run for this page:</p>
+
+<pre><code>$ growthz check
+growthz check -- CDC published worked example
+  input   : 9-month-old male, weight 9.7 kg (CDC WTAGEINF row Agemos 9.5: L=-0.1600954, M=9.476500305, S=0.11218624)
+  computed: Z 0.207, percentile 58.2
+  expected: Z 0.207, percentile 58.2 (CDC data-files page: Z = 0.207, 58th percentile)
+  result  : PASS</code></pre>
+
+<h2>The test suite</h2>
+
+<pre><code>$ python3 run_tests.py
+Ran 36 tests — OK</code></pre>
+
+<p>The 36 tests (stdlib <code>unittest</code>) cover: the CDC
+published worked example verbatim at four levels (formula, table,
+full pipeline, and the <code>check</code> subcommand); nine further
+oracle cases computed by hand from published LMS rows, with the
+arithmetic shown in the test comments; the interpolation policy and
+the L = 0 formula branch; every bundled table cross-checked against
+the CDC's own smoothed percentile columns printed in the same files,
+and against the tables' row counts; plausibility-flag behaviour;
+out-of-range handling; and CLI end-to-end and adversarial cases —
+bad rows noted rather than fatal, missing columns, empty and missing
+files, all clean errors with no tracebacks.</p>
+
+<table>
+  <tr><th>Measure</th><th>Count</th></tr>
+  <tr><td>Tests, all passing</td><td>36</td></tr>
+  <tr><td>Bundled CDC LMS tables</td><td>8</td></tr>
+  <tr><td>Measures computed</td><td>7</td></tr>
+  <tr><td>Hand-computed oracle cases beyond the CDC example</td><td>9</td></tr>
+</table>
+
+<h2>What is not measured</h2>
+
+<ul>
+  <li><strong>No comparison against other CDC calculators is published.</strong> Between table grid points, growthz interpolates L, M and S; a system using the whole-month row instead will differ slightly there by policy, not by error — so a single agreement percentage would not be an honest number.</li>
+  <li><strong>The WHO references are not implemented in v1</strong>, so nothing here measures anything about them.</li>
+  <li>The oracle cases are computed from the CDC's published tables — the same source the tool bundles. They verify the arithmetic and the table handling; they are not an independent clinical validation, and growthz is not a medical device.</li>
+</ul>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged.</p>
+</footer>
+
+</body>
+</html>
