@@ -1,17 +1,25 @@
 """Command-line interface for growthz.
 
 Subcommands:
-  growthz convert FILE [--out FILE]  -- append z-scores/percentiles
-  growthz check                       -- verify against CDC's worked example
+  growthz convert FILE [--out FILE] [--reference cdc|who]
+                                      -- append z-scores/percentiles
+  growthz check [--reference cdc|who]
+                                      -- verify against the reference's
+                                         own published values
 
 Input CSV columns:
   sex          required: M/F, male/female, or CDC codes 1/2
   age_months   required: age in months (decimal is fine; L, M, S are
-               linearly interpolated between CDC table rows -- see
+               linearly interpolated between table rows -- see
                README "Age handling")
   weight_kg, length_cm (recumbent), height_cm (standing stature),
   head_circ_cm, bmi   -- optional measurements; every measure with
                enough inputs gets a z-score and percentile
+
+The reference is chosen once per run (--reference, default cdc) and
+never mixed: CDC 2000, or the WHO Child Growth Standards (0-5 years)
+with the WHO 2007 reference (5-19 years). WHO output carries a
+`reference` column naming the reference each row used.
 
 All other columns are carried through untouched. Rows with a bad value
 do not abort the run: the row is written with a note explaining the
@@ -50,9 +58,12 @@ RESULT_COLUMNS = (
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="growthz",
-        description="Compute CDC growth z-scores and percentiles for a "
-                    "CSV of child measurements (CDC LMS method). Research "
-                    "and education only -- not a medical device.")
+        description="Compute growth z-scores and percentiles for a "
+                    "CSV of child measurements (LMS method; CDC 2000 "
+                    "by default, or the WHO Child Growth Standards / "
+                    "WHO 2007 reference with --reference who). "
+                    "Research and education only -- not a medical "
+                    "device.")
     sub = parser.add_subparsers(dest="command")
 
     conv = sub.add_parser(
@@ -62,9 +73,17 @@ def build_parser():
                                    "height_cm, head_circ_cm, bmi)")
     conv.add_argument("--out", default=None,
                       help="output file (default: <input>_growthz.csv)")
+    conv.add_argument("--reference", choices=("cdc", "who"),
+                      default="cdc",
+                      help="growth reference: cdc (default, CDC 2000) "
+                           "or who (WHO standards 0-5 years / WHO 2007 "
+                           "reference 5-19 years)")
 
-    sub.add_parser("check", help="verify the calculator against the CDC's "
-                                 "published worked example")
+    chk = sub.add_parser(
+        "check", help="verify the calculator against the reference's "
+                      "own published values")
+    chk.add_argument("--reference", choices=("cdc", "who"), default="cdc",
+                     help="which reference to verify (default: cdc)")
     return parser
 
 
@@ -85,7 +104,7 @@ def _parse_float(text, column, row_number):
     return value
 
 
-def _convert_row(row, row_number):
+def _convert_row(row, row_number, reference="cdc"):
     """Return (result_dict, problem_or_None) for one input row."""
     try:
         sex = core.parse_sex(row.get("sex", ""))
@@ -111,17 +130,20 @@ def _convert_row(row, row_number):
             sex, values["age_months"],
             weight_kg=values["weight_kg"], length_cm=values["length_cm"],
             height_cm=values["height_cm"],
-            head_circ_cm=values["head_circ_cm"], bmi=values["bmi"])
+            head_circ_cm=values["head_circ_cm"], bmi=values["bmi"],
+            reference=reference)
     except (GrowthzError, ArithmeticError, ValueError) as exc:
         # A single row's numeric surprise must never abort the batch.
         return None, f"row {row_number}: {exc}"
     return result, None
 
 
-def _format_result(result):
+def _format_result(result, columns=RESULT_COLUMNS):
     formatted = {}
-    for column in RESULT_COLUMNS:
-        if column == "data_quality_flags":
+    for column in columns:
+        if column == "reference":
+            formatted[column] = result.get("reference", "")
+        elif column == "data_quality_flags":
             formatted[column] = "; ".join(result.get("data_quality_flags",
                                                      []))
         elif column == "notes":
@@ -162,7 +184,15 @@ def cmd_convert(args):
     if not rows:
         raise GrowthzError(f"{args.file} contains no data rows: "
                            "nothing to compute.")
-    collisions = [c for c in RESULT_COLUMNS if c in fieldnames]
+    reference = args.reference
+    if reference == "who":
+        # WHO output names its reference on every row: the standards
+        # and the 2007 reference route by age, so the label is data,
+        # not just a run header.
+        result_columns = ["reference"] + list(RESULT_COLUMNS)
+    else:
+        result_columns = list(RESULT_COLUMNS)
+    collisions = [c for c in result_columns if c in fieldnames]
     if collisions:
         raise GrowthzError(
             "the input already has column(s) this tool would write: "
@@ -183,11 +213,15 @@ def cmd_convert(args):
             problems.append(f"row {i}: extra field(s) beyond the "
                             "header were ignored")
             row = {k: v for k, v in row.items() if k is not None}
-        result, problem = _convert_row(row, i)
+        result, problem = _convert_row(row, i, reference=reference)
         new_row = dict(row)
         if problem is not None:
             problems.append(problem)
-            formatted = _format_result({})
+            formatted = _format_result({}, result_columns)
+            if reference == "who":
+                formatted["reference"] = (
+                    "WHO Child Growth Standards (0-5 years) / "
+                    "WHO 2007 reference (5-19 years)")
             formatted["notes"] = problem
             new_row.update(formatted)
         else:
@@ -195,12 +229,12 @@ def cmd_convert(args):
                 computed += 1
             if result.get("data_quality_flags"):
                 flagged += 1
-            new_row.update(_format_result(result))
+            new_row.update(_format_result(result, result_columns))
         out_rows.append(new_row)
     try:
         with open(out_path, "w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle,
-                                    fieldnames=fieldnames + list(RESULT_COLUMNS))
+                                    fieldnames=fieldnames + result_columns)
             writer.writeheader()
             writer.writerows(out_rows)
     except Exception as exc:
@@ -209,14 +243,21 @@ def cmd_convert(args):
     print(f"processed {len(rows)} rows from {args.file}")
     print(f"  computed z-scores for {computed} rows; "
           f"{flagged} rows carry a data-quality flag (see README)")
-    print(f"  reference : CDC 2000 growth charts (LMS), CDC only in v1")
+    if reference == "who":
+        print(f"  reference : WHO Child Growth Standards (0-5 years) / "
+              f"WHO 2007 reference (5-19 years), routed per row -- "
+              f"see the reference column")
+    else:
+        print(f"  reference : CDC 2000 growth charts (LMS)")
     print(f"  output    : {out_path}")
     for problem in problems:
         print(f"  warning   : {problem}")
     return 0
 
 
-def cmd_check(_args):
+def cmd_check(args):
+    if args.reference == "who":
+        return _cmd_check_who()
     computed_z, computed_pct = core.run_known_case()
     print("growthz check -- CDC published worked example")
     print("  input   : 9-month-old male, weight 9.7 kg "
@@ -228,6 +269,25 @@ def cmd_check(_args):
           "58th percentile)")
     if (abs(computed_z - core.KNOWN_Z) < 0.0005
             and abs(computed_pct - core.KNOWN_PERCENTILE) < 0.05):
+        print("  result  : PASS")
+        return 0
+    print("  result  : FAIL")
+    return 1
+
+
+def _cmd_check_who():
+    lms, z_sd3, z_sd2neg = core.run_who_known_case()
+    print("growthz check -- WHO published table values")
+    print("  input   : WHO weight-for-age boys, expanded-table row at "
+          "Day 365: L=0.0645, M=9.646, S=0.10925; WHO publishes that "
+          "row's cut-offs SD3 = 13.341 kg and SD2neg = 7.741 kg")
+    print(f"  computed: Z {z_sd3:.3f} at the published SD3 value, "
+          f"Z {z_sd2neg:.3f} at the published SD2neg value")
+    print("  expected: Z 3.000 and Z -2.000 (WHO's own published "
+          "cut-offs for that row)")
+    if (lms == core.WHO_KNOWN_LMS
+            and abs(z_sd3 - 3.0) < 0.005
+            and abs(z_sd2neg - (-2.0)) < 0.005):
         print("  result  : PASS")
         return 0
     print("  result  : FAIL")

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Measured results — growthz by RakTikoo</title>
-<meta name="description" content="growthz's own numbers, verified from the repository on 2026-12-17: 36 tests passing, the CDC's published worked example reproduced exactly, nine further hand-computed oracle cases, and every bundled LMS table cross-checked against the CDC's own percentile columns.">
+<meta name="description" content="growthz's own numbers, verified from the repository on 2026-12-20: 50 tests passing, the CDC's published worked example reproduced exactly, nine further hand-computed oracle cases, every bundled CDC table cross-checked against the CDC's own percentile columns, and every bundled WHO table cross-checked against WHO's own published SD cut-off columns.">
 <style>
   body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
   h1 { font-size: 1.7rem; line-height: 1.25; }
@@ -27,10 +27,10 @@ device.</strong></p>
 
 <p>These are growthz's own numbers, taken from the
 <a href="https://github.com/RakTikoo/growthz">repository</a> and
-re-verified by running its test suite on 2026-12-17 (growthz
-0.1.0). The strongest check available for a calculator like this is
-an oracle published by the reference's own author — and the CDC
-publishes one.</p>
+re-verified by running its test suite on 2026-12-20 (growthz
+0.2.0). The strongest check available for a calculator like this is
+an oracle published by the reference's own author — and both the
+CDC and WHO publish one.</p>
 
 <h2>The CDC worked example, reproduced exactly</h2>
 
@@ -47,27 +47,55 @@ growthz check -- CDC published worked example
   expected: Z 0.207, percentile 58.2 (CDC data-files page: Z = 0.207, 58th percentile)
   result  : PASS</code></pre>
 
+<h2>The WHO published cut-offs, reproduced</h2>
+
+<p>WHO publishes its expanded tables with the SD cut-off values
+printed next to the L, M, S values. For the weight-for-age boys row
+at Day 365 (L = 0.0645, M = 9.646, S = 0.10925), WHO publishes the
+cut-offs SD3 = 13.341 kg and SD2neg = 7.741 kg. Feeding those
+published values back through the WHO method must return Z = 3.000
+and Z = −2.000 — and the shipped self-check does exactly that:</p>
+
+<pre><code>$ growthz check --reference who
+growthz check -- WHO published table values
+  input   : WHO weight-for-age boys, expanded-table row at Day 365: L=0.0645, M=9.646, S=0.10925; WHO publishes that row's cut-offs SD3 = 13.341 kg and SD2neg = 7.741 kg
+  computed: Z 3.000 at the published SD3 value, Z -2.000 at the published SD2neg value
+  expected: Z 3.000 and Z -2.000 (WHO's own published cut-offs for that row)
+  result  : PASS</code></pre>
+
+<p>The test suite runs that same check across every bundled WHO
+table: for sampled rows of all nine files, each published cut-off
+from −4 SD to +4 SD is fed back through the WHO method (plain LMS
+within ±3 SD, WHO's restricted extension beyond it) and must return
+its own z-score.</p>
+
 <h2>The test suite</h2>
 
 <pre><code>$ python3 run_tests.py
-Ran 36 tests — OK</code></pre>
+Ran 50 tests — OK</code></pre>
 
-<p>The 36 tests (stdlib <code>unittest</code>) cover: the CDC
+<p>The 50 tests (stdlib <code>unittest</code>) cover: the CDC
 published worked example verbatim at four levels (formula, table,
 full pipeline, and the <code>check</code> subcommand); nine further
 oracle cases computed by hand from published LMS rows, with the
 arithmetic shown in the test comments; the interpolation policy and
-the L = 0 formula branch; every bundled table cross-checked against
+the L = 0 formula branch; every bundled CDC table cross-checked against
 the CDC's own smoothed percentile columns printed in the same files,
 and against the tables' row counts; plausibility-flag behaviour;
 out-of-range handling; and CLI end-to-end and adversarial cases —
 bad rows noted rather than fatal, missing columns, empty and missing
-files, all clean errors with no tracebacks.</p>
+files, all clean errors with no tracebacks. The WHO tests add: the
+WHO <code>check</code> case above; the SD cut-off cross-check over
+every bundled WHO table and its row count; worked examples computed
+from WHO's published monthly tables; the restricted z-score beyond
+±3 SD; the 0.7 cm length/height adjustment in both directions; BMI
+derived from a converted measurement; the 2007-reference routing
+and its gaps; and a check that default CDC output is unchanged.</p>
 
 <table>
   <tr><th>Measure</th><th>Count</th></tr>
-  <tr><td>Tests, all passing</td><td>36</td></tr>
-  <tr><td>Bundled CDC LMS tables</td><td>8</td></tr>
+  <tr><td>Tests, all passing</td><td>50</td></tr>
+  <tr><td>Bundled LMS tables</td><td>17 (8 CDC + 9 WHO)</td></tr>
   <tr><td>Measures computed</td><td>7</td></tr>
   <tr><td>Hand-computed oracle cases beyond the CDC example</td><td>9</td></tr>
 </table>
@@ -76,12 +104,12 @@ files, all clean errors with no tracebacks.</p>
 
 <ul>
   <li><strong>No comparison against other CDC calculators is published.</strong> Between table grid points, growthz interpolates L, M and S; a system using the whole-month row instead will differ slightly there by policy, not by error — so a single agreement percentage would not be an honest number.</li>
-  <li><strong>The WHO references are not implemented in v1</strong>, so nothing here measures anything about them.</li>
+  <li><strong>No comparison against WHO Anthro/AnthroPlus is published.</strong> The WHO tables are cross-checked against WHO's own published cut-off columns, and the WHO rules follow WHO's published method documents; a head-to-head run against WHO's desktop software on a shared dataset has not been done, so no agreement figure is claimed.</li>
   <li>The oracle cases are computed from the CDC's published tables — the same source the tool bundles. They verify the arithmetic and the table handling; they are not an independent clinical validation, and growthz is not a medical device.</li>
 </ul>
 
 <footer>
-  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged.</p>
+  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged. The bundled WHO tables are the World Health Organization's published expanded tables, converted to CSV without changing any value.</p>
 </footer>
 
 </body>

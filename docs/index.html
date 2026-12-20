@@ -55,6 +55,13 @@ CDC's own published LMS tables, bundled verbatim so everything runs
 offline and every number can be checked against the source file it
 came from.</p>
 
+<p>Since 0.2.0 the WHO references are bundled too: the same command
+with <code>--reference who</code> computes against the WHO Child
+Growth Standards (0–5 years) and the WHO 2007 reference (5–19
+years), with the WHO rules (modified z-scores beyond ±3 SD, the
+0.7 cm length/height adjustment). One reference per run, never
+mixed; this page covers the CDC default.</p>
+
 <h2>What it computes</h2>
 
 <table>
@@ -122,13 +129,13 @@ growthz check -- CDC published worked example
 
 <ul>
   <li><strong>Not a medical device, and numbers only, by design.</strong> No diagnosis, no growth assessment, no categories, no advice. A z-score is reported; what it means for a child is a clinical judgement this tool does not make.</li>
-  <li><strong>CDC only in v1.</strong> These are the CDC 2000 charts for the United States. The WHO Child Growth Standards and the WHO 2007 reference are different references with different tables and extra rules; they are not in v1. Do not mix references.</li>
+  <li><strong>One reference per run.</strong> The default is the CDC 2000 charts for the United States. The WHO Child Growth Standards and the WHO 2007 reference are different references with different tables and extra rules; they are available with <code>--reference who</code> and are never mixed with CDC in a run.</li>
   <li><strong>Age is taken as given.</strong> You supply <code>age_months</code>; growthz does not compute age from birth/visit dates and does not correct for gestational age or prematurity.</li>
   <li><strong>Between table grid points, values are interpolated</strong> — linear interpolation of L, M and S between the surrounding published rows, as the CDC's own note suggests. At an exact grid point the published values are used verbatim; between points, another CDC-based system with a different policy may differ slightly. Outside a table's grid range there is no extrapolation, ever — the measure is left blank and the row's <code>notes</code> say so.</li>
 </ul>
 
 <footer>
-  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged.</p>
+  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged. The bundled WHO tables are the World Health Organization's published expanded tables, converted to CSV without changing any value.</p>
 </footer>
 
 </body>

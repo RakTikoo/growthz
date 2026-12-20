@@ -452,5 +452,241 @@ class TestAdversarialReviewRegressions(unittest.TestCase):
             self.assertEqual(rows[0]["weight_for_age_z"], "0.207")
 
 
+class TestWhoBundledTablesAgainstPublishedSdColumns(unittest.TestCase):
+    """Independent oracle for the WHO tables: WHO's own SD cut-offs.
+
+    Every bundled WHO file carries WHO's published SD columns
+    (SD4neg..SD4) next to the LMS values. Feeding a published SDk
+    value back through the WHO method (plain LMS within +/-3 SD, the
+    restricted linear extension beyond) must return z ~= k. The
+    tolerance covers the files' 3-decimal rounding of the SD columns.
+    """
+
+    EXPECTED_ROWS = {
+        "who_wfa.csv": 3714, "who_lhfa.csv": 3714, "who_bfa.csv": 3714,
+        "who_hcfa.csv": 3714, "who_wfl.csv": 1302, "who_wfh.csv": 1102,
+        "who2007_wfa.csv": 120, "who2007_hfa.csv": 336,
+        "who2007_bfa.csv": 336,
+    }
+
+    def _rows(self, filename):
+        with open(DATA_DIR / filename, newline="",
+                  encoding="utf-8-sig") as handle:
+            return [r for r in csv.DictReader(handle)
+                    if r["Sex"] in ("1", "2")]
+
+    def test_row_counts(self):
+        for filename, expected in self.EXPECTED_ROWS.items():
+            self.assertEqual(len(self._rows(filename)), expected,
+                             filename)
+
+    def test_sd_columns_agree_with_who_method(self):
+        cases = (("SD3neg", -3.0), ("SD2neg", -2.0), ("SD1neg", -1.0),
+                 ("SD0", 0.0), ("SD1", 1.0), ("SD2", 2.0), ("SD3", 3.0),
+                 ("SD4neg", -4.0), ("SD4", 4.0))
+        for filename in self.EXPECTED_ROWS:
+            rows = self._rows(filename)
+            sample = rows[::37] + [rows[0], rows[-1]]
+            for row in sample:
+                l_v, m_v, s_v = (float(row["L"]), float(row["M"]),
+                                 float(row["S"]))
+                for column, expected_z in cases:
+                    z = core.lms_zscore_who(float(row[column]),
+                                            l_v, m_v, s_v)
+                    self.assertAlmostEqual(
+                        z, expected_z, delta=0.01,
+                        msg=f"{filename} {column} row {row}")
+                if "SD5neg" in row:  # WHO 2007 height-for-age only
+                    z = core.lms_zscore_who(float(row["SD5neg"]),
+                                            l_v, m_v, s_v)
+                    self.assertAlmostEqual(z, -5.0, delta=0.01,
+                                           msg=filename)
+
+
+class TestWhoPublishedExamples(unittest.TestCase):
+    """WHO-mode checks against values published from the WHO tables.
+
+    The headline check is WHO's own published cut-offs for a named
+    table row (the same style as the CDC worked example). The three
+    weight-for-age cases are worked examples computed from WHO's
+    published *monthly* z-score tables for boys -- month 12:
+    L=0.0644, M=9.6479, S=0.10925, so 9.0 kg -> Z=-0.63; month 6:
+    L=0.1257, M=7.934, S=0.10958, so 7.6 kg -> Z=-0.39; month 9:
+    L=0.0917, M=8.9014, S=0.10881, so 8.6 kg -> Z=-0.32 (examples as
+    published in the "Everyday Knowhow Health" series, which works
+    the arithmetic from the WHO tables). growthz bundles the *daily*
+    expanded tables, so agreement is to the tables' rounding.
+    """
+
+    def test_bundled_row_is_the_published_row(self):
+        lms = core.who_table("who_weight_for_age").lookup(1, 365)
+        self.assertEqual(lms, core.WHO_KNOWN_LMS)
+
+    def test_who_known_case(self):
+        _lms, z_sd3, z_sd2neg = core.run_who_known_case()
+        self.assertAlmostEqual(z_sd3, 3.0, delta=0.005)
+        self.assertAlmostEqual(z_sd2neg, -2.0, delta=0.005)
+
+    def test_check_who_subcommand_passes(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = main(["check", "--reference", "who"])
+        self.assertEqual(rc, 0)
+        self.assertIn("PASS", out.getvalue())
+
+    def test_monthly_table_worked_examples(self):
+        # The oracle arithmetic on the published monthly rows first:
+        self.assertAlmostEqual(oracle_z(9.0, 0.0644, 9.6479, 0.10925),
+                               -0.63, delta=0.01)
+        self.assertAlmostEqual(oracle_z(7.6, 0.1257, 7.934, 0.10958),
+                               -0.39, delta=0.01)
+        self.assertAlmostEqual(oracle_z(8.6, 0.0917, 8.9014, 0.10881),
+                               -0.32, delta=0.01)
+        # Then the full WHO pipeline (daily tables) against them:
+        for age, weight, expected in ((12.0, 9.0, -0.63),
+                                      (6.0, 7.6, -0.39),
+                                      (9.0, 8.6, -0.32)):
+            result = core.compute_row(1, age, weight_kg=weight,
+                                      reference="who")
+            self.assertAlmostEqual(result["weight_for_age_z"],
+                                   expected, delta=0.01)
+            self.assertEqual(result["reference"],
+                             core.WHO_STANDARDS_LABEL)
+
+
+class TestWhoRules(unittest.TestCase):
+    """The WHO rules that differ from CDC, each pinned to its source."""
+
+    def test_restricted_zscore_beyond_3sd(self):
+        # WHO weight-for-age boys, Day 365 row (L=0.0645, M=9.646,
+        # S=0.10925): WHO publishes SD4 = 14.700 and SD4neg = 6.111
+        # for this row. The restricted method must return exactly
+        # +/-4 there; the plain LMS formula returns 3.909 at SD4 --
+        # the difference IS the WHO modification.
+        lms = core.WHO_KNOWN_LMS
+        self.assertAlmostEqual(core.lms_zscore_who(14.700, *lms), 4.0,
+                               delta=0.01)
+        self.assertAlmostEqual(core.lms_zscore_who(6.111, *lms), -4.0,
+                               delta=0.01)
+        self.assertGreater(
+            abs(core.lms_zscore(14.700, *lms) - 4.0), 0.05)
+        # Same through the full pipeline (365 days in months):
+        result = core.compute_row(1, 365 / core.DAYS_PER_MONTH,
+                                  weight_kg=14.700, reference="who")
+        self.assertAlmostEqual(result["weight_for_age_z"], 4.0,
+                               delta=0.01)
+
+    def test_length_height_adjustment_under_2(self):
+        # Under 731 days the basis is length: a standing measurement
+        # of 76.0 cm is converted to a length of 76.7 cm (+0.7).
+        converted = core.compute_row(1, 12.0, height_cm=76.0,
+                                     reference="who")
+        direct = core.compute_row(1, 12.0, length_cm=76.7,
+                                  reference="who")
+        self.assertAlmostEqual(converted["length_for_age_z"],
+                               direct["length_for_age_z"], places=9)
+        self.assertTrue(any("+0.7 cm" in n
+                            for n in converted["notes"]))
+
+    def test_length_height_adjustment_over_2(self):
+        # From 731 days the basis is height: a recumbent measurement
+        # of 100.0 cm is converted to a height of 99.3 cm (-0.7).
+        converted = core.compute_row(1, 30.0, length_cm=100.0,
+                                     reference="who")
+        direct = core.compute_row(1, 30.0, height_cm=99.3,
+                                  reference="who")
+        self.assertAlmostEqual(converted["stature_for_age_z"],
+                               direct["stature_for_age_z"], places=9)
+        self.assertTrue(any("-0.7 cm" in n
+                            for n in converted["notes"]))
+
+    def test_bmi_derived_from_converted_measurement(self):
+        # Girl, 30 months, 14.0 kg, recumbent length 100.0 cm: WHO
+        # derives BMI from the converted height 99.3 cm, so
+        # BMI = 14 / 0.993^2 = 14.198..., and a BMI-for-age z exists
+        # even though no standing height was supplied.
+        result = core.compute_row(2, 30.0, weight_kg=14.0,
+                                  length_cm=100.0, reference="who")
+        self.assertAlmostEqual(result["bmi_kg_m2"], 14.20, places=2)
+        self.assertIn("bmi_for_age_z", result)
+
+    def test_2007_routing_and_gaps(self):
+        # Boy, 120 months, height exactly at the WHO 2007 median for
+        # month 120 (M=137.7795 in the published table): z = 0.
+        result = core.compute_row(1, 120.0, height_cm=137.7795,
+                                  head_circ_cm=55.0, reference="who")
+        self.assertEqual(result["reference"], core.WHO_2007_LABEL)
+        self.assertAlmostEqual(result["stature_for_age_z"], 0.0,
+                               places=9)
+        # No head-circumference table exists in the 2007 reference.
+        self.assertNotIn("head_circ_for_age_z", result)
+        self.assertTrue(any("head_circ_for_age" in n
+                            for n in result["notes"]))
+        # Weight-for-age in the 2007 reference stops at 120 months.
+        older = core.compute_row(1, 130.0, weight_kg=35.0,
+                                 reference="who")
+        self.assertNotIn("weight_for_age_z", older)
+        self.assertTrue(any("weight_for_age" in n
+                            for n in older["notes"]))
+
+    def test_invalid_reference_rejected(self):
+        with self.assertRaises(core.GrowthzError):
+            core.compute_row(1, 9.5, weight_kg=9.7, reference="XX")
+
+
+class TestWhoCli(unittest.TestCase):
+    def run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def write_csv(self, directory, name, text):
+        path = Path(directory) / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_convert_who_end_to_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self.write_csv(
+                tmp, "in.csv",
+                "id,sex,age_months,weight_kg,height_cm\n"
+                "w1,M,12,9.0,\n"
+                "w2,M,120,,137.7795\n")
+            out_path = Path(tmp) / "out.csv"
+            rc, out, _ = self.run_cli(
+                ["convert", str(src), "--out", str(out_path),
+                 "--reference", "who"])
+            self.assertEqual(rc, 0)
+            self.assertIn("WHO Child Growth Standards", out)
+            with open(out_path, newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(rows[0]["reference"],
+                             "WHO Child Growth Standards (0-5 years)")
+            self.assertEqual(rows[0]["weight_for_age_z"], "-0.635")
+            self.assertEqual(rows[1]["reference"],
+                             "WHO 2007 reference (5-19 years)")
+            self.assertEqual(rows[1]["stature_for_age_z"], "0.000")
+
+    def test_cdc_default_output_unchanged(self):
+        # The same input under the default reference: CDC values, and
+        # no reference column -- CDC output is byte-for-byte the
+        # v0.1.0 shape.
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self.write_csv(
+                tmp, "in.csv",
+                "id,sex,age_months,weight_kg\n"
+                "a1,M,9.5,9.7\n")
+            out_path = Path(tmp) / "out.csv"
+            rc, _out, _ = self.run_cli(
+                ["convert", str(src), "--out", str(out_path)])
+            self.assertEqual(rc, 0)
+            with open(out_path, newline="") as handle:
+                reader = csv.DictReader(handle)
+                self.assertNotIn("reference", reader.fieldnames)
+                rows = list(reader)
+            self.assertEqual(rows[0]["weight_for_age_z"], "0.207")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,13 +62,13 @@ present, BMI is computed as kg/m² — never from recumbent length.</p>
 
 <h2>3. Run the conversion</h2>
 
-<p>The repository ships a 5-row example. A real run (growthz 0.1.0,
-2026-12-17) prints:</p>
+<p>The repository ships a 5-row example. A real run (growthz 0.2.0,
+2026-12-20) prints:</p>
 
 <pre><code>$ growthz convert examples/measurements.csv --out examples/measurements_growthz.csv
 processed 5 rows from examples/measurements.csv
   computed z-scores for 5 rows; 0 rows carry a data-quality flag (see README)
-  reference : CDC 2000 growth charts (LMS), CDC only in v1
+  reference : CDC 2000 growth charts (LMS)
   output    : examples/measurements_growthz.csv</code></pre>
 
 <p>Input:</p>
@@ -110,14 +110,16 @@ verification detail.</p>
 
 <h2>Honest limits</h2>
 
-<p>growthz is CDC only in v1 — the WHO standards are a different
-reference and are not mixed in. Age is taken as given: no age
-computation from dates, no gestational-age correction. The full
+<p>This guide covers the CDC default. The WHO standards and the
+WHO 2007 reference are different references, available with
+<code>--reference who</code> and never mixed into a CDC run. Age is
+taken as given: no age computation from dates, no
+gestational-age correction. The full
 limits list is on the <a href="index.html">index page</a> and in the
 <a href="https://github.com/RakTikoo/growthz">repository</a>.</p>
 
 <footer>
-  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged.</p>
+  <p><a href="https://github.com/RakTikoo/growthz">growthz by RakTikoo</a> — free and open source (MIT). The bundled CDC data files are US Government public data, redistributed unchanged. The bundled WHO tables are the World Health Organization's published expanded tables, converted to CSV without changing any value.</p>
 </footer>
 
 </body>

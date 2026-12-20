@@ -1,0 +1,6 @@
+id,sex,age_months,weight_kg,length_cm,height_cm,head_circ_cm,reference,bmi_kg_m2,weight_for_age_z,weight_for_age_percentile,length_for_age_z,length_for_age_percentile,stature_for_age_z,stature_for_age_percentile,head_circ_for_age_z,head_circ_for_age_percentile,bmi_for_age_z,bmi_for_age_percentile,weight_for_length_z,weight_for_length_percentile,weight_for_stature_z,weight_for_stature_percentile,data_quality_flags,notes
+ex1,M,9.5,9.7,72.0,,45.0,WHO Child Growth Standards (0-5 years),18.71,0.654,74.3,-0.279,39.0,,,-0.166,43.4,1.091,86.2,1.067,85.7,,,,
+ex2,F,12.5,11.0,79.0,,44.5,WHO Child Growth Standards (0-5 years),17.63,1.549,93.9,1.683,95.4,,,-0.396,34.6,0.882,81.1,1.163,87.8,,,,
+ex3,F,60.5,20.0,,112.0,,WHO Child Growth Standards (0-5 years),15.94,0.586,72.1,,,0.485,68.6,,,0.430,66.6,,,0.315,62.4,,
+ex4,M,120.5,32.0,,138.0,,WHO 2007 reference (5-19 years),16.80,,,,,0.001,50.0,,,0.190,57.5,,,,,,weight_for_age not computed: age_months 120.5 is outside the WHO 2007 weight-for-age reference grid range 61-120; weight_for_length/weight_for_stature not computed: those are WHO 0-5 years indicators and are not part of the WHO 2007 reference
+ex5,M,9.0,9.7,71.0,,44.0,WHO Child Growth Standards (0-5 years),19.24,0.793,78.6,-0.432,33.3,,,-0.796,21.3,1.384,91.7,1.365,91.4,,,,

@@ -3,7 +3,7 @@ message: "If you use this software, please cite it as below."
 authors:
   - name: RakTikoo
 title: "growthz: batch-compute CDC growth z-scores and percentiles from a CSV of child measurements"
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-11-17
 license: MIT
 url: "https://github.com/RakTikoo/growthz"

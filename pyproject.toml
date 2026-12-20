@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "growthz"
-version = "0.1.0"
-description = "Batch-compute CDC growth z-scores and percentiles for a CSV of child measurements, using the published CDC LMS tables."
+version = "0.2.0"
+description = "Batch-compute growth z-scores and percentiles for a CSV of child measurements, using the published CDC 2000 or WHO LMS tables."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
     { name = "RakTikoo" },
 ]
-keywords = ["growth-charts", "cdc", "z-score", "percentile", "pediatrics", "lms"]
+keywords = ["growth-charts", "cdc", "who", "z-score", "percentile", "pediatrics", "lms"]
 classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",

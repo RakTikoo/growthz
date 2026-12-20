@@ -1,4 +1,4 @@
-# growthz — batch-compute CDC growth z-scores and percentiles from a CSV
+# growthz — batch-compute growth z-scores and percentiles from a CSV (CDC or WHO)
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/RakTikoo/growthz)
 
@@ -7,8 +7,10 @@
 > diagnose, interpret, or recommend anything, and its output must be
 > verified before any clinical use.
 
-**Batch-compute CDC growth z-scores and percentiles for a whole CSV of
-child measurements at once — offline, with the CDC's own LMS tables.**
+**Batch-compute growth z-scores and percentiles for a whole CSV of
+child measurements at once — offline, with the reference's own LMS
+tables: CDC 2000, or the WHO Child Growth Standards / WHO 2007
+reference.**
 
 Growth z-scores are how growth-chart data is actually analysed in
 research and survey work, but the tooling is awkward: the WHO/CDC
@@ -17,12 +19,16 @@ attempt is abandoned and accuracy-disclaimed. `growthz` is the file-level
 tool: give it a CSV with a sex, an age in months, and whatever
 measurements you have (weight, length, height, head circumference, BMI),
 and it writes the same CSV back with a z-score and percentile for every
-measure it can compute — using the CDC LMS method and the CDC's own
-published LMS tables, bundled verbatim so everything runs offline and
+measure it can compute — using the LMS method and the reference's own
+published LMS tables, bundled so everything runs offline and
 every number can be checked against the source file it came from.
 
-**v1 is CDC only** (the CDC 2000 growth charts for the United States).
-The WHO Child Growth Standards are future work.
+**Two references, never mixed.** The default is the CDC 2000 growth
+charts for the United States, exactly as in v0.1.0. With
+`--reference who` a run instead uses the WHO Child Growth Standards
+(0–5 years) and the WHO 2007 reference (5–19 years), with the WHO
+rules that differ from CDC (see *The WHO reference* below). A run
+uses one reference only; WHO output names its reference on every row.
 
 **Quick install:** `pip install git+https://github.com/RakTikoo/growthz`
 (Python 3.10+, no dependencies, runs offline). Details under
@@ -37,7 +43,7 @@ The WHO Child Growth Standards are future work.
 $ growthz convert examples/measurements.csv --out examples/measurements_growthz.csv
 processed 5 rows from examples/measurements.csv
   computed z-scores for 5 rows; 0 rows carry a data-quality flag (see README)
-  reference : CDC 2000 growth charts (LMS), CDC only in v1
+  reference : CDC 2000 growth charts (LMS)
   output    : examples/measurements_growthz.csv
 ```
 
@@ -80,23 +86,22 @@ $ pip install git+https://github.com/RakTikoo/growthz
 ```
 
 Requires Python ≥ 3.10. **No third-party dependencies** — standard
-library only — and everything runs **offline**: the CDC tables are
-bundled in `growthz/data/` (verbatim copies; see
-`growthz/data/SOURCES.md` for the source page, download date, and
-file-by-file provenance).
+library only — and everything runs **offline**: the CDC and WHO tables
+are bundled in `growthz/data/` (see `growthz/data/SOURCES.md` for the
+source pages, download dates, and file-by-file provenance).
 
 Or install the wheel straight from this repo's release assets (no package
 registry involved):
 
 ```sh
-pip install https://github.com/RakTikoo/growthz/releases/download/v0.1.0/growthz-0.1.0-py3-none-any.whl
+pip install https://github.com/RakTikoo/growthz/releases/download/v0.2.0/growthz-0.2.0-py3-none-any.whl
 ```
 
 Or install from the git repo with pipx or uv:
 
 ```sh
-pipx install git+https://github.com/RakTikoo/growthz.git@v0.1.0
-uv tool install --from git+https://github.com/RakTikoo/growthz.git@v0.1.0 growthz
+pipx install git+https://github.com/RakTikoo/growthz.git@v0.2.0
+uv tool install --from git+https://github.com/RakTikoo/growthz.git@v0.2.0 growthz
 ```
 
 With Homebrew (macOS/Linux):
@@ -118,9 +123,13 @@ scoop install growthz
 ## Usage
 
 ```
-growthz convert FILE [--out FILE]
-growthz check
+growthz convert FILE [--out FILE] [--reference cdc|who]
+growthz check [--reference cdc|who]
 ```
+
+`--reference` defaults to `cdc`. Everything below describes the CDC
+default unless it says WHO; the WHO differences are collected in
+*The WHO reference*.
 
 Input CSV columns:
 
@@ -182,9 +191,26 @@ example, nine further cases computed by hand from published LMS rows
 bundled table against the CDC's own smoothed percentile columns printed
 in the same files.
 
+For the WHO reference, `growthz check --reference who` does the same
+job against WHO's own published values:
+
+```
+$ growthz check --reference who
+growthz check -- WHO published table values
+  input   : WHO weight-for-age boys, expanded-table row at Day 365: L=0.0645, M=9.646, S=0.10925; WHO publishes that row's cut-offs SD3 = 13.341 kg and SD2neg = 7.741 kg
+  computed: Z 3.000 at the published SD3 value, Z -2.000 at the published SD2neg value
+  expected: Z 3.000 and Z -2.000 (WHO's own published cut-offs for that row)
+  result  : PASS
+```
+
+The WHO tables carry their own cross-check, and the test suite runs
+it over every bundled WHO file: WHO publishes SD cut-off columns
+(−4 SD … +4 SD) next to the L, M, S values, and feeding a published
+cut-off back through the WHO method must return its z-score.
+
 ## Method
 
-The CDC LMS method. For a measurement X and the table values L
+The LMS method. For a measurement X and the table values L
 (Box-Cox power), M (median) and S (generalised coefficient of
 variation) for the child's sex and age (or length/height, for the
 weight-for-length/stature tables):
@@ -241,31 +267,95 @@ borrowed from. It is **not a judgement about the child**, and growthz
 attaches no interpretation, category, or recommendation to any z-score,
 flagged or not.
 
+## The WHO reference
+
+```console
+$ growthz convert examples/measurements.csv --reference who --out examples/measurements_who.csv
+processed 5 rows from examples/measurements.csv
+  computed z-scores for 5 rows; 0 rows carry a data-quality flag (see README)
+  reference : WHO Child Growth Standards (0-5 years) / WHO 2007 reference (5-19 years), routed per row -- see the reference column
+  output    : examples/measurements_who.csv
+```
+
+With `--reference who`, each row is routed by its age: the **WHO
+Child Growth Standards** (0–5 years) up to the end of their day grid
+(1856 days), and the **WHO 2007 reference** (5–19 years) from
+61 months. The output gains a `reference` column naming the reference
+each row used, so a mixed-age file can never mix the two up. The
+bundled tables are WHO's published expanded tables (see
+`growthz/data/SOURCES.md`).
+
+Measures under WHO, and where each stops:
+
+| Output | WHO table | Range |
+|---|---|---|
+| `weight_for_age` | standards, then 2007 reference | 0–1856 days; 61–120 months |
+| `length_for_age` / `stature_for_age` | length/height-for-age standards, then 2007 height-for-age | 0–1856 days; 61–228 months |
+| `head_circ_for_age` | standards only (no 2007 table exists) | 0–1856 days |
+| `bmi_for_age` | standards, then 2007 reference | 0–1856 days; 61–228 months |
+| `weight_for_length` | standards | length 45–110 cm |
+| `weight_for_stature` | weight-for-height standards | height 65–120 cm |
+
+Three WHO rules differ from the CDC calculation, each implemented as
+WHO publishes it (sources in `growthz/core.py` and `SOURCES.md`):
+
+- **Modified z-scores beyond ±3 SD.** The plain LMS formula is used
+  only within ±3 SD. Beyond that, the z-score continues linearly
+  from the 3 SD cut-off with the fixed spread between the 2 SD and
+  3 SD cut-offs (WHO's *restricted application* of the LMS method).
+  So a measurement at a row's published +4 SD cut-off scores exactly
+  +4 — the plain formula would say 3.909 there.
+- **The 0.7 cm length/height adjustment.** Below 731 days (24
+  months) the WHO basis is recumbent length: if the row supplies a
+  standing `height_cm` instead, 0.7 cm is **added**. From 731 days
+  the basis is standing height: a supplied recumbent `length_cm`
+  has 0.7 cm **subtracted**. The converted value feeds
+  length/height-for-age, weight-for-length/height, and the BMI
+  derivation (WHO derives BMI from the converted measurement, so in
+  WHO mode a BMI is also computed when only the other posture was
+  measured). A `notes` entry records every conversion. If both
+  `length_cm` and `height_cm` are supplied, the age-appropriate one
+  is used.
+- **Age in days.** The standards' tables are gridded in days and
+  this tool takes age in months as given, so age is converted at
+  30.4375 days per month (365.25/12), then L, M, S are interpolated
+  between day rows exactly as on the CDC side. The 2007 tables are
+  gridded in months and are looked up directly. No extrapolation,
+  ever, on either grid.
+
 ## Honest limits
 
-- **CDC only in v1.** These are the CDC 2000 charts for the United
-  States. The WHO Child Growth Standards (0–5 y) and WHO 2007
-  reference (5–19 y) are a different reference with different tables
-  and extra rules (the modified z-score for |Z| > 3, the 0.7 cm
-  length/height adjustment); they are **not** in v1 and are future
-  work. Do not mix references.
+- **One reference per run, and the two are different references.**
+  CDC 2000 describes the US reference population; the WHO standards
+  describe a prescriptive international standard population and the
+  WHO 2007 reference a reconstructed reference for 5–19 years. The
+  same child gets different z-scores under each — that is expected,
+  and it is why a run never mixes them and WHO output names its
+  reference on every row.
 - **Numbers only, by design.** No diagnosis, no growth assessment, no
   categories, no advice. A z-score is reported; what it means for a
   child is a clinical judgement this tool does not make.
 - **Age is taken as given.** You supply `age_months`; growthz does not
-  compute age from birth/visit dates, does not correct for gestational
-  age or prematurity, and does not apply the WHO length-vs-height
-  0.7 cm adjustment. Garbage age in, garbage z-score out.
-- **Interpolation is a policy, not a CDC-published value** (see *Age
-  handling*). Between grid points, other CDC-based systems may differ
-  slightly depending on their own policy.
-- **Extreme z-scores are the plain LMS formula's.** Unlike the WHO
-  method, the CDC LMS calculation here is not modified beyond ±3 SD,
-  so very extreme measurements produce very extreme z-scores; that is
-  exactly what the plausibility flags are for.
-- **The reference is a reference.** CDC 2000 describes the US reference
-  population the charts were built from; a percentile is a position in
-  that population, nothing more.
+  compute age from birth/visit dates and does not correct for
+  gestational age or prematurity. In CDC mode the 0.7 cm
+  length/height adjustment is not applied either — length and stature
+  are separate columns with separate tables, by design. In WHO mode
+  the adjustment *is* applied, as WHO's method requires (see *The
+  WHO reference*), and the days conversion (30.4375 days/month) is a
+  stated policy: WHO software that takes exact ages in days from
+  dates will differ in the third decimal for some rows. Garbage age
+  in, garbage z-score out.
+- **Interpolation is a policy, not a published value** (see *Age
+  handling*). Between grid points, other systems may differ slightly
+  depending on their own policy.
+- **Extreme z-scores differ by reference, on purpose.** The CDC
+  calculation is the plain LMS formula, not modified beyond ±3 SD,
+  so very extreme measurements produce very extreme z-scores. The
+  WHO calculation applies WHO's restricted (modified) method beyond
+  ±3 SD instead. Either way, that is what the plausibility flags
+  are for.
+- **The reference is a reference.** A percentile is a position in
+  the reference population, nothing more.
 
 ## Tests
 
@@ -273,18 +363,25 @@ flagged or not.
 $ python3 run_tests.py
 ```
 
-36 tests (stdlib `unittest`): the CDC published worked example
+50 tests (stdlib `unittest`): the CDC published worked example
 verbatim (formula level, table level, full pipeline, and the `check`
 subcommand), nine more oracle cases hand-computed from published LMS
 rows, the interpolation policy, the L = 0 formula branch, every bundled
-table cross-checked against the CDC's own percentile columns and row
-counts, plausibility-flag behaviour, out-of-range handling, and CLI
+CDC table cross-checked against the CDC's own percentile columns and
+row counts, plausibility-flag behaviour, out-of-range handling, and CLI
 end-to-end/adversarial cases (bad rows noted rather than fatal, missing
 columns, empty and missing files — all clean errors, no tracebacks),
 plus the adversarial-review regressions in `REVIEW.md` (non-finite
 values rejected per row, an extreme row that overflowed the LMS
 formula no longer aborts the batch, surplus CSV fields ignored with
-a warning).
+a warning) — and, for the WHO reference: every bundled WHO table's row
+count and a cross-check of its L, M, S against WHO's own published SD
+cut-off columns, the WHO `check` case against WHO's published cut-offs
+for a named row, worked examples computed from WHO's published monthly
+tables, the restricted z-score beyond ±3 SD, the 0.7 cm adjustment in
+both directions, BMI derived from a converted measurement, the
+2007-reference routing and its gaps, and a byte-for-byte check that
+default CDC output is unchanged.
 
 ## Use with an AI agent
 
@@ -298,4 +395,9 @@ name.
 ## License
 
 MIT. Free and open source, for science. The bundled CDC data files are
-US Government public data, redistributed unchanged.
+US Government public data, redistributed unchanged. The bundled WHO
+tables are the World Health Organization's published expanded tables,
+converted from xlsx to CSV without changing any value (see
+`growthz/data/SOURCES.md`); WHO asks that products derived from them
+carry its disclaimer that the responsibility for the use and
+interpretation of the tables lies with the user.
