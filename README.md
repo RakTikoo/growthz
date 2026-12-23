@@ -30,7 +30,7 @@ charts for the United States, exactly as in v0.1.0. With
 rules that differ from CDC (see *The WHO reference* below). A run
 uses one reference only; WHO output names its reference on every row.
 
-**Quick install:** `pip install git+https://github.com/RakTikoo/growthz`
+**Quick install:** `pip install growthz`
 (Python 3.10+, no dependencies, runs offline). Details under
 [Install](#install).
 
@@ -82,8 +82,10 @@ exactly (see *Verify your install*).
 ## Install
 
 ```console
-$ pip install git+https://github.com/RakTikoo/growthz
+$ pip install growthz
 ```
+
+From source: `pip install git+https://github.com/RakTikoo/growthz`
 
 Requires Python ≥ 3.10. **No third-party dependencies** — standard
 library only — and everything runs **offline**: the CDC and WHO tables

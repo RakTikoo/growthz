@@ -22,8 +22,10 @@ Arithmetic against published tables only: no diagnosis, no assessment, no catego
 ## Install
 
 ```bash
-pip install git+https://github.com/RakTikoo/growthz
+pip install growthz
 ```
+
+From source: `pip install git+https://github.com/RakTikoo/growthz`
 
 This provides the `growthz` command. Verify an install with
 `growthz check` (reproduces the CDC's published worked example, PASS)
