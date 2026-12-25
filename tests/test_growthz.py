@@ -147,6 +147,58 @@ class TestOracleCases(unittest.TestCase):
         self.assertAlmostEqual(result["weight_for_stature_percentile"],
                                62.0, places=1)
 
+    def test_male_weight_for_age_at_36_months_infant(self):
+        # wtageinf, sex 1, Agemos 36: L=-0.60333785, M=14.32994444,
+        # S=0.111620652. X=16.0 kg.
+        # (16/14.32994444) = 1.116543059; 1.116543059**-0.60333785
+        # = 0.935653213 (so (X/M)**L - 1 = -0.064346787);
+        # L*S = -0.60333785 * 0.111620652 = -0.067344964;
+        # Z = -0.064346787 / -0.067344964 = 0.955480 -> 0.955;
+        # Phi(0.955480) -> 83.0th percentile.
+        self.assert_case(1, 36.0, {"weight_kg": 16.0}, "weight_for_age",
+                         0.955, 83.0)
+
+    def test_male_weight_for_age_just_above_36_months_older(self):
+        # wtage, sex 1, Agemos 36.5: L=-0.621319726, M=14.40262749,
+        # S=0.111874514. X=16.0 kg.
+        # (16/14.40262749) = 1.110908410; 1.110908410**-0.621319726
+        # = 0.936740289 (so (X/M)**L - 1 = -0.063259711);
+        # L*S = -0.621319726 * 0.111874514 = -0.069509842;
+        # Z = -0.063259711 / -0.069509842 = 0.910083 -> 0.910;
+        # Phi(0.910083) -> 81.9th percentile.
+        self.assert_case(1, 36.5, {"weight_kg": 16.0}, "weight_for_age",
+                         0.910, 81.9)
+
+    def test_male_head_circ_for_age_at_36_months_infant(self):
+        # hcageinf, sex 1, Agemos 36: L=2.910932095, M=49.68393611,
+        # S=0.032653934. X=50.0 cm.
+        # (50/49.68393611) = 1.006361491; 1.006361491**2.910932095
+        # = 1.018630639 (so (X/M)**L - 1 = 0.018630639);
+        # L*S = 2.910932095 * 0.032653934 = 0.095053385;
+        # Z = 0.018630639 / 0.095053385 = 0.196002 -> 0.196;
+        # Phi(0.196002) -> 57.8th percentile.
+        #
+        # The CDC ships a single head-circumference table (birth-36 mo),
+        # so there is no older table to compare against here: the case
+        # simply pins the last row of the infant grid.
+        self.assert_case(1, 36.0, {"head_circ_cm": 50.0},
+                         "head_circ_for_age", 0.196, 57.8)
+
+    def test_at_36_months_weight_reads_the_infant_grid(self):
+        # At exactly 36.0 months the infant row (wtageinf Agemos 36,
+        # M=14.32994444) and the older row (wtage Agemos 36,
+        # M=14.330211835) agree to about 0.0002 in Z, so a z-score
+        # assertion alone cannot tell which table was read. Pin the
+        # routing itself: the switch must hand 36.0 months to the infant
+        # table, so a change from "up to and including 36" to "up to 35"
+        # is caught here even though the two rows nearly coincide.
+        from unittest import mock
+        with mock.patch.object(core, "table", wraps=core.table) as spy:
+            core.compute_row(1, 36.0, weight_kg=16.0)
+        used = [call.args[0] for call in spy.call_args_list]
+        self.assertIn("weight_for_age_infant", used)
+        self.assertNotIn("weight_for_age", used)
+
     def test_bmi_computed_from_weight_and_height(self):
         # Female, 60.5 months, 20.0 kg, 112.0 cm:
         # BMI = 20 / 1.12^2 = 15.943878...
