@@ -251,7 +251,9 @@ length/height). Consequences, stated plainly:
 In the 24–36 month overlap where both the infant (birth–36 mo) and the
 older-children (2–20 y) charts exist, weight-for-age and
 head-circumference use the infant tables up to and including 36
-months, and the older weight table above 36 months.
+months, and the older weight table above 36 months. The switch is
+pinned by tests at exactly 36.0 months and just past it, so moving the
+boundary fails the suite.
 
 ### Data-quality flags (WHO plausibility ranges)
 
