@@ -40,7 +40,10 @@ growthz convert measurements.csv --reference who --out measurements_who.csv
 ```
 
 - Required columns: `sex` (`M`/`F`, `male`/`female`, or CDC codes
-  `1`/`2`) and `age_months` (decimals fine). Optional: `weight_kg`,
+  `1`/`2`) and `age_months` (decimals fine), or the optional ISO date
+  columns `birth_date` and `visit_date` (`YYYY-MM-DD`) instead of
+  `age_months`; age from dates is whole days / 30.4375 (an
+  approximation of the average month length). Optional: `weight_kg`,
   `length_cm` (recumbent length), `height_cm` (standing stature),
   `head_circ_cm`, `bmi`. Other columns pass through untouched.
 - `--reference cdc|who` picks the reference for the whole run
@@ -75,11 +78,13 @@ the summary and named in `data_quality_flags` (for example
 `weight_for_age_z_outside_plausibility_range(-6..+5)`). A flag is a
 statement about the data — check the measurement or its entry — not a judgement about the child, and no interpretation is attached.
 
-A bad row (unrecognised sex, non-numeric age, non-positive
-measurement) does not abort the run: the row is written out with the
-problem in its `notes` column and a console warning. Exit code `2` is
-a structurally broken file — missing `sex` or `age_months` columns, an
-empty or missing file — one clean error, no output written.
+A bad row (unrecognised sex, non-numeric age, invalid or half-missing
+dates, dates disagreeing with `age_months` by more than half a month,
+non-positive measurement) does not abort the run: the row is written
+out with the problem in its `notes` column and a console warning. Exit
+code `2` is a structurally broken file — missing `sex`, or neither
+`age_months` nor both `birth_date` and `visit_date`; an empty or
+missing file — one clean error, no output written.
 
 ## Limits
 
@@ -91,10 +96,12 @@ empty or missing file — one clean error, no output written.
   references give different z-scores for the same child, by design.
   The WHO 2007 reference has no head-circumference table and its
   weight-for-age stops at 120 months.
-- Age is taken as given: no age computed from dates, no correction
-  for gestational age or prematurity. The WHO days conversion
-  (30.4375 days/month) is a stated policy; WHO software using exact
-  ages in days can differ in the third decimal.
+- Age is taken as given, or computed from `birth_date`/`visit_date`
+  when both are supplied and `age_months` is empty (whole days /
+  30.4375, an approximation of the average month length); no
+  correction for gestational age or prematurity. The WHO days
+  conversion (30.4375 days/month) is a stated policy; WHO software
+  using exact ages in days can differ in the third decimal.
 - Interpolation between grid points is a policy, not a published
   value; systems using the whole-month row will differ slightly
   between grid points.

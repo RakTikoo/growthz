@@ -740,5 +740,150 @@ class TestWhoCli(unittest.TestCase):
             self.assertEqual(rows[0]["weight_for_age_z"], "0.207")
 
 
+class TestDateColumns(unittest.TestCase):
+    """Optional birth_date / visit_date columns.
+
+    Hand-checked age: birth 2024-01-01, visit 2024-07-01. 2024 is a
+    leap year, so Jan 31 + Feb 29 + Mar 31 + Apr 30 + May 31 + Jun 30
+    = 182 whole days. 182 / 30.4375 = 5.979466... months (30.4375 is
+    the average month length, 365.25/12: 30.4375 * 6 = 182.625, so
+    182 days is just under 6 months).
+    """
+
+    def run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def write_csv(self, directory, name, text):
+        path = Path(directory) / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def convert(self, text, extra_argv=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self.write_csv(tmp, "in.csv", text)
+            out_path = Path(tmp) / "out.csv"
+            rc, out, err = self.run_cli(
+                ["convert", str(src), "--out", str(out_path)] + list(extra_argv))
+            rows = []
+            if out_path.exists():
+                with open(out_path, newline="") as handle:
+                    rows = list(csv.DictReader(handle))
+            return rc, out, err, rows
+
+    def test_age_from_dates_hand_checked(self):
+        birth = core.parse_iso_date("2024-01-01", "birth_date")
+        visit = core.parse_iso_date("2024-07-01", "visit_date")
+        self.assertEqual(birth.isoformat(), "2024-01-01")
+        self.assertEqual((visit - birth).days, 182)
+        self.assertAlmostEqual(core.age_months_from_dates(birth, visit),
+                               5.979466, places=6)
+        self.assertIsNone(core.parse_iso_date("", "birth_date"))
+
+    def test_dated_row_matches_equivalent_age_months(self):
+        rc, out, err, rows = self.convert(
+            "id,sex,age_months,birth_date,visit_date,weight_kg,length_cm,head_circ_cm\n"
+            "dated,M,,2024-01-01,2024-07-01,7.5,66.0,42.0\n"
+            "direct,M,5.979466119096509,,,7.5,66.0,42.0\n")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("computed z-scores for 2 rows", out)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["birth_date"], "2024-01-01")
+        self.assertEqual(rows[0]["notes"], "")
+        self.assertNotEqual(rows[0]["weight_for_age_z"], "")
+        for key in rows[0]:
+            if key.endswith("_z") or key.endswith("_percentile"):
+                self.assertEqual(rows[0][key], rows[1][key], key)
+
+    def test_dates_can_replace_age_months_column(self):
+        rc, out, err, rows = self.convert(
+            "id,sex,birth_date,visit_date,weight_kg\n"
+            "dated,M,2024-01-01,2024-07-01,7.5\n")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(rows[0]["notes"], "")
+        self.assertNotEqual(rows[0]["weight_for_age_z"], "")
+
+    def test_agreeing_age_and_dates_use_given_age(self):
+        rc, out, err, rows = self.convert(
+            "id,sex,age_months,birth_date,visit_date,weight_kg\n"
+            "both,F,6.0,2024-01-01,2024-07-01,7.5\n"
+            "ageonly,F,6.0,,,7.5\n")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(rows[0]["notes"], "")
+        self.assertEqual(rows[0]["weight_for_age_z"],
+                         rows[1]["weight_for_age_z"])
+
+    def test_disagreeing_age_and_dates_is_row_error(self):
+        rc, out, err, rows = self.convert(
+            "id,sex,age_months,birth_date,visit_date,weight_kg\n"
+            "ok,M,9.5,,,9.7\n"
+            "bad,M,7.0,2024-01-01,2024-07-01,7.5\n")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("computed z-scores for 1 rows", out)
+        self.assertEqual(rows[0]["weight_for_age_z"], "0.207")
+        self.assertIn("disagrees with birth_date/visit_date",
+                      rows[1]["notes"])
+        self.assertEqual(rows[1]["weight_for_age_z"], "")
+
+    def test_only_one_date_is_row_error(self):
+        rc, out, err, rows = self.convert(
+            "id,sex,age_months,birth_date,visit_date,weight_kg\n"
+            "ok,M,9.5,,,9.7\n"
+            "birthonly,M,6.0,2024-01-01,,7.5\n"
+            "visitone,M,6.0,,2024-07-01,7.5\n")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("computed z-scores for 1 rows", out)
+        self.assertIn("only one of birth_date and visit_date",
+                      rows[1]["notes"])
+        self.assertIn("visit_date is empty", rows[1]["notes"])
+        self.assertIn("birth_date is empty", rows[2]["notes"])
+        self.assertEqual(rows[1]["weight_for_age_z"], "")
+        self.assertEqual(rows[2]["weight_for_age_z"], "")
+
+    def test_invalid_dates_are_row_errors(self):
+        rc, out, err, rows = self.convert(
+            "id,sex,age_months,birth_date,visit_date,weight_kg\n"
+            "badformat,M,,01/07/2024,2024-07-01,7.5\n"
+            "badday,M,,2024-02-30,2024-07-01,7.5\n"
+            "reversed,M,,2024-07-01,2024-01-01,7.5\n"
+            "ok,M,9.5,,,9.7\n")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("valid ISO date", rows[0]["notes"])
+        self.assertIn("valid calendar date", rows[1]["notes"])
+        self.assertIn("visit_date is before birth_date", rows[2]["notes"])
+        self.assertEqual(rows[0]["weight_for_age_z"], "")
+        self.assertEqual(rows[1]["weight_for_age_z"], "")
+        self.assertEqual(rows[2]["weight_for_age_z"], "")
+        self.assertEqual(rows[3]["weight_for_age_z"], "0.207")
+
+    def test_missing_date_partner_without_age_column_is_structural_error(self):
+        rc, out, err, rows = self.convert(
+            "sex,birth_date,weight_kg\nM,2024-01-01,7.5\n")
+        self.assertEqual(rc, 2)
+        self.assertIn("age_months", err)
+        self.assertIn("visit_date", err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(rows, [])
+
+    def test_dated_row_under_who_reference_matches_age_months(self):
+        # 2024-01-01 to 2025-01-15: 366 (leap year) + 14 = 380 days;
+        # 380 / 30.4375 = 12.484599... months.
+        rc, out, err, rows = self.convert(
+            "id,sex,age_months,birth_date,visit_date,weight_kg,length_cm\n"
+            "dated,F,,2024-01-01,2025-01-15,11.0,79.0\n"
+            "direct,F,12.484599589322382,,,11.0,79.0\n",
+            ["--reference", "who"])
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(rows[0]["notes"], "")
+        self.assertNotEqual(rows[0]["weight_for_age_z"], "")
+        self.assertEqual(rows[0]["reference"], rows[1]["reference"])
+        for key in rows[0]:
+            if key.endswith("_z") or key.endswith("_percentile"):
+                self.assertEqual(rows[0][key], rows[1][key], key)
+
+
 if __name__ == "__main__":
     unittest.main()
