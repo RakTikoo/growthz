@@ -10,6 +10,7 @@ the LMS values, so feeding a published percentile value back through
 the LMS formula must return that percentile's z-score.
 """
 
+import ast
 import csv
 import io
 import math
@@ -34,6 +35,29 @@ def oracle_z(x, l_value, m_value, s_value):
     if l_value != 0:
         return ((x / m_value) ** l_value - 1.0) / (l_value * s_value)
     return math.log(x / m_value) / s_value
+
+
+class TestNotesReference(unittest.TestCase):
+    def test_readme_covers_calculation_notes(self):
+        # Read the source so a new branch cannot silently escape the table.
+        tree = ast.parse(Path(core.__file__).read_text(encoding="utf-8"))
+        notes = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if node.func.attr != "append" or ast.unparse(node.func.value) != "out['_notes']":
+                continue
+            message = node.args[0]
+            if isinstance(message, ast.JoinedStr):
+                # Keep the placeholders and format specifiers of the grid message.
+                notes.add(ast.unparse(message)[2:-1])
+            else:
+                notes.add(ast.literal_eval(message))
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("### Reading the `notes` column", 1)[1].split("###", 1)[0]
+        rows = [line.split("`")[1] for line in section.splitlines() if line.startswith("| `")]
+        self.assertCountEqual(rows, notes)
 
 
 class TestCdcWorkedExample(unittest.TestCase):
