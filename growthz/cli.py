@@ -9,9 +9,15 @@ Subcommands:
 
 Input CSV columns:
   sex          required: M/F, male/female, or CDC codes 1/2
-  age_months   required: age in months (decimal is fine; L, M, S are
-               linearly interpolated between table rows -- see
-               README "Age handling")
+  age_months   age in months (decimal is fine; L, M, S are linearly
+               interpolated between table rows -- see README "Age
+               handling"); required unless both dates are supplied
+  birth_date, visit_date
+               optional ISO dates (YYYY-MM-DD); when both are present
+               and age_months is empty, age is whole days / 30.4375
+               (average month length -- an approximation). Date and
+               age_months disagreeing by more than 0.5 month is a row
+               error, as is a row with only one of the two dates.
   weight_kg, length_cm (recumbent), height_cm (standing stature),
   head_circ_cm, bmi   -- optional measurements; every measure with
                enough inputs gets a z-score and percentile
@@ -38,7 +44,8 @@ from pathlib import Path
 from . import core
 from .core import GrowthzError
 
-REQUIRED_COLUMNS = ("sex", "age_months")
+REQUIRED_COLUMNS = ("sex",)
+DATE_COLUMNS = ("birth_date", "visit_date")
 MEASURE_COLUMNS = ("weight_kg", "length_cm", "height_cm", "head_circ_cm",
                    "bmi")
 
@@ -117,9 +124,34 @@ def _convert_row(row, row_number, reference="cdc"):
                                           row_number)
         except GrowthzError as exc:
             return None, str(exc)
-    if values["age_months"] is None:
+    dates = {}
+    for column in DATE_COLUMNS:
+        try:
+            dates[column] = core.parse_iso_date(row.get(column), column)
+        except GrowthzError as exc:
+            return None, f"row {row_number}: {exc}"
+    birth_date = dates["birth_date"]
+    visit_date = dates["visit_date"]
+    if (birth_date is None) != (visit_date is None):
+        missing_date = "visit_date" if visit_date is None else "birth_date"
+        return None, (f"row {row_number}: only one of birth_date and "
+                      f"visit_date is given ({missing_date} is empty)")
+    age_months = values["age_months"]
+    if birth_date is not None:
+        try:
+            dated_age = core.age_months_from_dates(birth_date, visit_date)
+        except GrowthzError as exc:
+            return None, f"row {row_number}: {exc}"
+        if age_months is None:
+            age_months = dated_age
+        elif abs(age_months - dated_age) > 0.5:
+            return None, (f"row {row_number}: age_months "
+                          f"{age_months:g} disagrees with birth_date/"
+                          f"visit_date ({dated_age:.3f} months) by more "
+                          "than half a month")
+    if age_months is None:
         return None, f"row {row_number}: age_months is empty"
-    if values["age_months"] < 0:
+    if age_months < 0:
         return None, f"row {row_number}: age_months is negative"
     for column in MEASURE_COLUMNS:
         if values[column] is not None and values[column] <= 0:
@@ -127,7 +159,7 @@ def _convert_row(row, row_number, reference="cdc"):
                           f"got {values[column]:g}")
     try:
         result = core.compute_row(
-            sex, values["age_months"],
+            sex, age_months,
             weight_kg=values["weight_kg"], length_cm=values["length_cm"],
             height_cm=values["height_cm"],
             head_circ_cm=values["head_circ_cm"], bmi=values["bmi"],
@@ -176,6 +208,9 @@ def cmd_convert(args):
     except Exception as exc:
         raise GrowthzError(f"could not read {args.file} as CSV: {exc}")
     missing = [c for c in REQUIRED_COLUMNS if c not in fieldnames]
+    if "age_months" not in fieldnames and not all(
+            c in fieldnames for c in DATE_COLUMNS):
+        missing.append("age_months (or both birth_date and visit_date)")
     if missing:
         raise GrowthzError(
             f"{args.file} is missing required column(s): "

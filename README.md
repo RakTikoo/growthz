@@ -41,8 +41,8 @@ uses one reference only; WHO output names its reference on every row.
 
 ```console
 $ growthz convert examples/measurements.csv --out examples/measurements_growthz.csv
-processed 5 rows from examples/measurements.csv
-  computed z-scores for 5 rows; 0 rows carry a data-quality flag (see README)
+processed 7 rows from examples/measurements.csv
+  computed z-scores for 7 rows; 0 rows carry a data-quality flag (see README)
   reference : CDC 2000 growth charts (LMS)
   output    : examples/measurements_growthz.csv
 ```
@@ -50,12 +50,14 @@ processed 5 rows from examples/measurements.csv
 Input (`examples/measurements.csv`):
 
 ```csv
-id,sex,age_months,weight_kg,length_cm,height_cm,head_circ_cm
-ex1,M,9.5,9.7,72.0,,45.0
-ex2,F,12.5,11.0,79.0,,44.5
-ex3,F,60.5,20.0,,112.0,
-ex4,M,120.5,32.0,,138.0,
-ex5,M,9.0,9.7,71.0,,44.0
+id,sex,age_months,birth_date,visit_date,weight_kg,length_cm,height_cm,head_circ_cm
+ex1,M,9.5,,,9.7,72.0,,45.0
+ex2,F,12.5,,,11.0,79.0,,44.5
+ex3,F,60.5,,,20.0,,112.0,
+ex4,M,120.5,,,32.0,,138.0,
+ex5,M,9.0,,,9.7,71.0,,44.0
+ex6,M,,2024-01-01,2024-07-01,7.5,66.0,,42.0
+ex7,F,12.5,2024-01-01,2025-01-15,11.0,79.0,,44.5
 ```
 
 The output keeps every input column and appends one z-score and
@@ -67,6 +69,8 @@ ex1,...,0.207,58.2,-0.125,45.0,,,1.018,84.6
 ex2,...,1.198,88.5,1.597,94.5,,,0.726,76.6
 ex3,...,0.690,75.5,,,,0.556,71.1,,
 ex5,...,0.393,65.3,-0.237,40.6,,,1.316,90.6
+ex6,...,-0.427,33.5,-0.373,35.4,,,0.113,54.5
+ex7,...,1.198,88.5,1.597,94.5,,,0.726,76.6
 ```
 
 (The full output, including stature, head-circumference and
@@ -74,6 +78,12 @@ weight-for-stature columns plus `data_quality_flags` and `notes`, is in
 `examples/measurements_growthz.csv`. Empty cells mean that measure was
 not computable for that row — the `notes` column says why when an input
 was present but out of range.)
+
+The last two rows show the optional date columns. `ex6` gives only
+`birth_date` and `visit_date` (2024-01-01 to 2024-07-01 is 182 days;
+182 / 30.4375 = 5.979466 months) and gets its z-scores from that age.
+`ex7` repeats `ex2`'s `age_months` with dates that agree, and gets the
+same z-scores as `ex2`.
 
 The first row is the CDC's own published worked example — a 9-month-old
 male at 9.7 kg — and the tool reproduces the CDC's published answer
@@ -137,8 +147,14 @@ Input CSV columns:
 
 - `sex` — **required**: `M`/`F`, `male`/`female`, or the CDC codes
   `1`/`2`.
-- `age_months` — **required**: age in months; decimals are fine (see
-  *Age handling* below).
+- `age_months` — age in months; decimals are fine (see *Age handling*
+  below). Required unless both `birth_date` and `visit_date` are
+  given.
+- `birth_date`, `visit_date` — optional ISO dates (`YYYY-MM-DD`). When
+  a row has both dates and no `age_months`, the age is computed from
+  them and used. A row with only one of the two dates is an error, and
+  so is a row whose `age_months` disagrees with its dates by more than
+  half a month (see *Age handling* below).
 - `weight_kg`, `length_cm` (recumbent length), `height_cm` (standing
   stature), `head_circ_cm`, `bmi` — optional measurements. Each measure
   with enough inputs gets a z-score and a percentile.
@@ -166,12 +182,13 @@ computed from recumbent length: CDC BMI-for-age starts at 24 months and
 is defined on stature.
 
 Rows with a bad value (an unrecognised sex, a non-numeric or
-non-finite age, a non-positive or non-finite measurement) do not
-abort the run: the row is written out
+non-finite age, an invalid or half-missing date, dates that disagree
+with `age_months` by more than half a month, a non-positive or
+non-finite measurement) do not abort the run: the row is written out
 with the problem described in its `notes` column and a warning on the
-console. A structurally broken file (missing `sex`/`age_months`
-columns, empty file) is an error with a clean message, never a
-traceback.
+console. A structurally broken file (missing `sex`, or neither
+`age_months` nor both `birth_date` and `visit_date`; empty file) is an
+error with a clean message, never a traceback.
 
 ### Verify your install
 
@@ -248,6 +265,17 @@ length/height). Consequences, stated plainly:
 - **No extrapolation, ever.** Outside a table's grid range the measure
   is left blank and the row's `notes` column says so.
 
+Optional date columns: `birth_date` and `visit_date` (ISO `YYYY-MM-DD`).
+When a row has both dates and no `age_months`, the age is the **whole
+days between the dates divided by 30.4375** — the average month length
+(365.25/12). This is an approximation, not a calendar-month count: for
+example 2024-01-01 to 2024-07-01 is 182 days, 182 / 30.4375 ≈ 5.9795
+months. If a row has both dates *and* `age_months` and they differ by
+more than half a month (0.5), the row is an error rather than a guess
+at which value is right; within half a month the given `age_months` is
+used. A row with only one of the two dates is an error. No
+gestational-age or prematurity correction is applied.
+
 In the 24–36 month overlap where both the infant (birth–36 mo) and the
 older-children (2–20 y) charts exist, weight-for-age and
 head-circumference use the infant tables up to and including 36
@@ -275,8 +303,8 @@ flagged or not.
 
 ```console
 $ growthz convert examples/measurements.csv --reference who --out examples/measurements_who.csv
-processed 5 rows from examples/measurements.csv
-  computed z-scores for 5 rows; 0 rows carry a data-quality flag (see README)
+processed 7 rows from examples/measurements.csv
+  computed z-scores for 7 rows; 0 rows carry a data-quality flag (see README)
   reference : WHO Child Growth Standards (0-5 years) / WHO 2007 reference (5-19 years), routed per row -- see the reference column
   output    : examples/measurements_who.csv
 ```
@@ -339,9 +367,12 @@ WHO publishes it (sources in `growthz/core.py` and `SOURCES.md`):
 - **Numbers only, by design.** No diagnosis, no growth assessment, no
   categories, no advice. A z-score is reported; what it means for a
   child is a clinical judgement this tool does not make.
-- **Age is taken as given.** You supply `age_months`; growthz does not
-  compute age from birth/visit dates and does not correct for
-  gestational age or prematurity. In CDC mode the 0.7 cm
+- **Age is taken as given, or from dates only when you supply them.**
+  You supply `age_months`, or both `birth_date` and `visit_date`, in
+  which case age is whole days divided by 30.4375 — an approximation
+  of the average month length (365.25/12), not a calendar-month count.
+  growthz does not correct for gestational age or prematurity. In CDC
+  mode the 0.7 cm
   length/height adjustment is not applied either — length and stature
   are separate columns with separate tables, by design. In WHO mode
   the adjustment *is* applied, as WHO's method requires (see *The
@@ -367,12 +398,16 @@ WHO publishes it (sources in `growthz/core.py` and `SOURCES.md`):
 $ python3 run_tests.py
 ```
 
-50 tests (stdlib `unittest`): the CDC published worked example
+63 tests (stdlib `unittest`): the CDC published worked example
 verbatim (formula level, table level, full pipeline, and the `check`
 subcommand), nine more oracle cases hand-computed from published LMS
 rows, the interpolation policy, the L = 0 formula branch, every bundled
 CDC table cross-checked against the CDC's own percentile columns and
-row counts, plausibility-flag behaviour, out-of-range handling, and CLI
+row counts, plausibility-flag behaviour, out-of-range handling, the
+optional `birth_date`/`visit_date` age computation (hand-checked day
+arithmetic, dates-only and agreeing rows matching explicit
+`age_months`, disagreement and half-missing-date/invalid-date rows
+noted rather than fatal), and CLI
 end-to-end/adversarial cases (bad rows noted rather than fatal, missing
 columns, empty and missing files — all clean errors, no tracebacks),
 plus the adversarial-review regressions in `REVIEW.md` (non-finite

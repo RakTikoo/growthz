@@ -73,6 +73,7 @@ from __future__ import annotations
 
 import csv
 import math
+from datetime import date
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -294,6 +295,39 @@ PLAUSIBILITY_RANGES = {
     "head_circ_for_age": (-5.0, 5.0),
     "bmi_for_age": (-5.0, 5.0),
 }
+
+
+DAYS_PER_MONTH = 30.4375
+
+
+def parse_iso_date(text, column="date"):
+    """Parse an optional ISO date (YYYY-MM-DD); empty text means None."""
+    raw = "" if text is None else str(text).strip()
+    if raw == "":
+        return None
+    parts = raw.split("-")
+    if (len(parts) != 3 or len(parts[0]) != 4 or len(parts[1]) != 2
+            or len(parts[2]) != 2
+            or not all(part.isdigit() for part in parts)):
+        raise GrowthzError(f"column '{column}' value {text!r} is not a "
+                           "valid ISO date (YYYY-MM-DD)")
+    try:
+        return date(int(parts[0]), int(parts[1]), int(parts[2]))
+    except ValueError:
+        raise GrowthzError(f"column '{column}' value {text!r} is not a "
+                           "valid calendar date (YYYY-MM-DD)")
+
+
+def age_months_from_dates(birth_date, visit_date):
+    """Age in months from two dates: whole days divided by 30.4375.
+
+    30.4375 is the average month length (365.25/12); this is an
+    approximation, not a calendar-month count.
+    """
+    days = (visit_date - birth_date).days
+    if days < 0:
+        raise GrowthzError("visit_date is before birth_date")
+    return days / DAYS_PER_MONTH
 
 
 def parse_sex(text):
