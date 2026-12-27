@@ -400,7 +400,7 @@ WHO publishes it (sources in `growthz/core.py` and `SOURCES.md`):
 $ python3 run_tests.py
 ```
 
-63 tests (stdlib `unittest`): the CDC published worked example
+65 tests (stdlib `unittest`): the CDC published worked example
 verbatim (formula level, table level, full pipeline, and the `check`
 subcommand), nine more oracle cases hand-computed from published LMS
 rows, the interpolation policy, the L = 0 formula branch, every bundled
