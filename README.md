@@ -314,6 +314,8 @@ Child Growth Standards** (0–5 years) up to the end of their day grid
 (1856 days), and the **WHO 2007 reference** (5–19 years) from
 61 months. The output gains a `reference` column naming the reference
 each row used, so a mixed-age file can never mix the two up. The
+routing switch is pinned by tests at both edges: the last standards
+day (1856 days) and the first 2007 month (61 months). The
 bundled tables are WHO's published expanded tables (see
 `growthz/data/SOURCES.md`).
 

@@ -686,6 +686,55 @@ class TestWhoRules(unittest.TestCase):
             core.compute_row(1, 9.5, weight_kg=9.7, reference="XX")
 
 
+class TestWhoRoutingBoundary(unittest.TestCase):
+    """Pin the WHO standards / WHO 2007 routing switch at both edges.
+
+    A future change to the switch condition (age_days <= 1856, then
+    age_months >= 61) or to either edge (1856 days, 61 months) must
+    make one of these cases fail. Height-for-age is measured at the
+    same 115.0 cm on purpose: weight-for-age rows nearly coincide at
+    the join here (a boy of 18.5 kg scores 0.001 on the standards day
+    1856 row and -0.002 on the 2007 month 61 row), while the
+    height-for-age answers differ visibly (0.964 against 1.031).
+    """
+
+    def test_last_standards_day_1856_is_pinned(self):
+        # 1856 / 30.4375 = 60.9774... months, which converts back to
+        # exactly 1856.0 days -- the last day on the standards grid,
+        # routed to the standards because age_days <= 1856.
+        # who_lhfa.csv, sex 1, Day 1856: L=1, M=110.4969, S=0.04226.
+        # X=115.0 cm.
+        # 115 / 110.4969 = 1.040753...; (X/M)^1 - 1 = 0.040753...;
+        # L*S = 1 * 0.04226 = 0.04226;
+        # Z = 0.040753 / 0.04226 = 0.964344 -> 0.964;
+        # Phi(0.964344) -> 83.3rd percentile.
+        age_months = 1856 / core.DAYS_PER_MONTH
+        result = core.compute_row(1, age_months, height_cm=115.0,
+                                  reference="who")
+        self.assertEqual(result["reference"], core.WHO_STANDARDS_LABEL)
+        self.assertAlmostEqual(result["stature_for_age_z"], 0.964,
+                               places=3)
+        self.assertAlmostEqual(result["stature_for_age_percentile"],
+                               83.3, places=1)
+
+    def test_first_2007_month_61_is_pinned(self):
+        # 61 months = 1856.6875 days, just past the standards grid:
+        # routed to the 2007 reference because age_months >= 61.
+        # who2007_hfa.csv, sex 1, Month 61: L=1, M=110.2647, S=0.04164.
+        # X=115.0 cm.
+        # 115 / 110.2647 = 1.042944...; (X/M)^1 - 1 = 0.042944...;
+        # L*S = 1 * 0.04164 = 0.04164;
+        # Z = 0.042944 / 0.04164 = 1.031336 -> 1.031;
+        # Phi(1.031336) -> 84.9th percentile.
+        result = core.compute_row(1, 61.0, height_cm=115.0,
+                                  reference="who")
+        self.assertEqual(result["reference"], core.WHO_2007_LABEL)
+        self.assertAlmostEqual(result["stature_for_age_z"], 1.031,
+                               places=3)
+        self.assertAlmostEqual(result["stature_for_age_percentile"],
+                               84.9, places=1)
+
+
 class TestWhoCli(unittest.TestCase):
     def run_cli(self, argv):
         out, err = io.StringIO(), io.StringIO()
