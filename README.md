@@ -190,6 +190,26 @@ console. A structurally broken file (missing `sex`, or neither
 `age_months` nor both `birth_date` and `visit_date`; empty file) is an
 error with a clean message, never a traceback.
 
+### Reading the `notes` column
+
+The calculation can add more than one note to a row. The CSV joins them
+with a semicolon and a space. Braces below mark values filled in for that
+row. For example, `{grid_value:g}` is the input as printed by the tool.
+
+| Calculation note | What to check |
+| --- | --- |
+| `{measure} not computed: {grid_label} {grid_value:g} is outside the {source_label} grid range {lo:g}-{hi:g}` | The table does not cover this input, so check the value and units against the range shown. |
+| `no WHO z-scores computed: age_months is required to select the WHO reference and grid` | A direct call to `compute_row` lacked an age, so supply the age in months. |
+| `no age-based WHO z-scores computed: age falls between the standards day grid (to 1856 days) and the 2007 reference month grid (from 61 months)` | Neither grid covers this age, so verify the dates and expect blank age-based results if they are correct. |
+| `length derived from standing height (+0.7 cm) per the WHO length/height adjustment for under-2s` | The tool used standing height to derive length, so check that the source measurement was recorded in the right column. |
+| `height derived from recumbent length (-0.7 cm) per the WHO length/height adjustment for 2 years and over` | The tool used recumbent length to derive height, so check that the source measurement was recorded in the right column. |
+| `head_circ_for_age not computed: the WHO 2007 reference (5-19 years) has no head-circumference table` | The selected reference lacks this table, so expect empty head-circumference results even with a measurement. |
+| `weight_for_length/weight_for_stature not computed: those are WHO 0-5 years indicators and are not part of the WHO 2007 reference` | The selected reference lacks these indicators, so expect both sets of output cells to be blank. |
+
+An omitted measurement can leave cells blank without adding a note.
+If the CSV reader rejects the row before calculation, the column instead
+contains the row number and the input error described above.
+
 ### Verify your install
 
 ```
