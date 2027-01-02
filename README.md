@@ -89,6 +89,8 @@ The first row is the CDC's own published worked example — a 9-month-old
 male at 9.7 kg — and the tool reproduces the CDC's published answer
 exactly (see *Verify your install*).
 
+**Web page:** https://raktikoo.github.io/tools/growthz/
+
 ## Install
 
 ```console
